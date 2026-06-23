@@ -12,6 +12,16 @@
 
 #include <nuttx/cache.h>
 
+/* WANTED integration: on the ESP32 a task stack must live in internal DRAM
+ * (reachable while the cache is disabled for flash ops/ISRs), so internal RAM is
+ * the scarce resource. The largest anonymous map WAMR makes in interpreter mode
+ * is the wasm linear memory; routing it to the engine's PSRAM heap keeps
+ * internal RAM free for stacks while HW bound check stays on. Declared weak so a
+ * standalone WAMR build (no engine linked) still resolves to the posix_memalign
+ * fallback below. Defined in engine/platform/nuttx/api/extram.c. */
+extern void *PlatformExtramMalloc(size_t size) __attribute__((weak));
+extern void PlatformExtramFree(void *ptr) __attribute__((weak));
+
 int
 bh_platform_init()
 {
@@ -70,6 +80,19 @@ os_mmap(void *hint, size_t size, int prot, int flags, os_file_handle file)
     if ((uint64)size >= UINT32_MAX)
         return NULL;
 
+    /* WANTED: prefer the engine PSRAM heap for anonymous data maps (the wasm
+     * linear memory), keeping internal RAM for task stacks. Interpreter mode
+     * does not use AoT data sections, so the 32-byte alignment note below does
+     * not apply to these maps. On PSRAM exhaustion fall through to the internal
+     * heap; os_munmap routes the free back to the correct heap either way. */
+    if (&PlatformExtramMalloc != NULL) {
+        p = PlatformExtramMalloc(size);
+        if (p != NULL) {
+            memset(p, 0, size);
+            return p;
+        }
+    }
+
     /* Note: aot_loader.c assumes that os_mmap provides large enough
      * alignment for any data sections. Some sections like rodata.cst32
      * actually require alignment larger than the natural alignment
@@ -100,6 +123,14 @@ os_munmap(void *addr, size_t size)
         return;
     }
 #endif
+
+    /* WANTED: mirror os_mmap — PlatformExtramFree routes the pointer back to the
+     * PSRAM pool or the ordinary heap by range, so it is correct whether the map
+     * came from PlatformExtramMalloc or the posix_memalign fallback. */
+    if (&PlatformExtramFree != NULL) {
+        PlatformExtramFree(addr);
+        return;
+    }
 
     free(addr);
 }
