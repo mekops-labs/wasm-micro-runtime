@@ -72,6 +72,18 @@ if (NOT CMAKE_BUILD_EARLY_EXPANSION)
     set (WAMR_BUILD_LIB_PTHREAD 1)
   endif ()
 
+  # Set explicitly (not just when enabled): config_common defaults bulk memory
+  # ON, so the Kconfig toggle only works if it can also force it OFF.
+  if (CONFIG_WAMR_ENABLE_BULK_MEMORY)
+    set (WAMR_BUILD_BULK_MEMORY 1)
+  else ()
+    set (WAMR_BUILD_BULK_MEMORY 0)
+  endif ()
+
+  if (CONFIG_WAMR_ENABLE_THREAD_MGR)
+    set (WAMR_BUILD_THREAD_MGR 1)
+  endif ()
+
   set (WAMR_ROOT_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
   include (${WAMR_ROOT_DIR}/build-scripts/runtime_lib.cmake)
 

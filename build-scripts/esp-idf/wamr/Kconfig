@@ -74,4 +74,12 @@ menu "WASM Micro Runtime"
     config WAMR_ENABLE_SHARED_MEMORY
         bool "Shared memory"
         default n
+
+    config WAMR_ENABLE_BULK_MEMORY
+        bool "Bulk memory operations"
+        default y
+
+    config WAMR_ENABLE_THREAD_MGR
+        bool "Thread manager"
+        default n
 endmenu
